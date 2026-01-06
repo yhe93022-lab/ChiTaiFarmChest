@@ -1,0 +1,190 @@
+-- Chi Tài Hub - Auto Farm Rương Blox Fruits (Update 2026)
+-- GUI đẹp như TikTok, bay Tween mượt, dừng khi có Fist of Darkness / God's Chalice
+-- Theo dõi Beli real-time, đếm rương, Sea hiện tại
+
+local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
+
+local Window = Rayfield:CreateWindow({
+   Name = "🗝️ Chi Tài Farm Rương",
+   LoadingTitle = "Chi Tài Hub",
+   LoadingSubtitle = "Auto Collect Chests - V28.1",
+   ConfigurationSaving = {
+      Enabled = true,
+      FolderName = "ChiTaiHub",
+      FileName = "ChestFarm"
+   },
+   Discord = {
+      Enabled = false,
+      Invite = "noinvitelink",
+      RememberJoins = true
+   },
+   KeySystem = false
+})
+
+local Tab = Window:CreateTab("📦 Farm Rương", 4483362458) -- Icon chest/fruit
+
+local Section = Tab:CreateSection("🔥 Tính năng chính")
+
+-- Labels động
+local StatusLabel = Tab:CreateLabel("Trạng thái: Đợi bật...")
+local ChestLabel = Tab:CreateLabel("Đã nhặt: 0 rương")
+local BeliLabel = Tab:CreateLabel("Beli: 0 💰")
+local SeaLabel = Tab:CreateLabel("Sea: Đang tải...")
+
+local Toggle = Tab:CreateToggle({
+   Name = "🚀 Bật Auto Farm Rương (Bay Mượt)",
+   CurrentValue = false,
+   Flag = "AutoChest",
+   Callback = function(Value)
+      _G.AutoFarmChest = Value
+      if Value then
+         StatusLabel:Set("Trạng thái: Đang farm rương...")
+         task.spawn(FarmLoop)
+      else
+         StatusLabel:Set("Trạng thái: Đã tắt")
+      end
+   end,
+})
+
+Tab:CreateToggle({
+   Name = "💎 Chỉ farm Chest3 (Diamond - Giàu nhanh)",
+   CurrentValue = false,
+   Flag = "DiamondOnly",
+   Callback = function(Value)
+      _G.DiamondOnly = Value
+   end,
+})
+
+local HopButton = Tab:CreateButton({
+   Name = "🔄 Server Hop (Nếu không rương)",
+   Callback = function()
+      Rayfield:Notify({
+         Title = "Server Hop",
+         Content = "Đang hop server tìm rương...",
+         Duration = 3,
+         Image = 4483362458
+      })
+      game:GetService("TeleportService"):Teleport(game.PlaceId, game.Players.LocalPlayer)
+   end,
+})
+
+-- Biến
+_G.AutoFarmChest = false
+_G.DiamondOnly = false
+_G.CollectedChests = 0
+_G.StartBeli = 0
+local TweenService = game:GetService("TweenService")
+local Players = game.Players
+local Workspace = game:GetService("Workspace")
+local RunService = game:GetService("RunService")
+local Player = Players.LocalPlayer
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+-- Chờ leaderstats
+repeat task.wait() until Player:FindFirstChild("leaderstats")
+local Leaderstats = Player.leaderstats
+local BeliStat = Leaderstats:WaitForChild("Beli")
+_G.StartBeli = BeliStat.Value
+
+-- Detect Sea
+local Sea = "Sea1"
+if game.PlaceId == 2753915549 then Sea = "Sea1"
+elseif game.PlaceId == 4442272183 then Sea = "Sea2"
+elseif game.PlaceId == 7449423635 then Sea = "Sea3"
+end
+SeaLabel:Set("Sea: " .. Sea)
+
+-- Update Beli real-time
+RunService.Heartbeat:Connect(function()
+   if Leaderstats:FindFirstChild("Beli") then
+      BeliLabel:Set("Beli: " .. Leaderstats.Beli.Value .. " 💰 (+$" .. (Leaderstats.Beli.Value - _G.StartBeli) .. ")")
+   end
+end)
+
+-- Kiểm tra special items
+local function HasSpecial()
+   local Backpack = Player.Backpack
+   local Character = Player.Character
+   return Backpack:FindFirstChild("Fist of Darkness") or (Character and Character:FindFirstChild("Fist of Darkness")) or
+          Backpack:FindFirstChild("God's Chalice") or (Character and Character:FindFirstChild("God's Chalice"))
+end
+
+-- Tìm chest gần nhất
+local function GetNearestChest()
+   local Character = Player.Character
+   if not Character or not Character:FindFirstChild("HumanoidRootPart") then return nil end
+   local Root = Character.HumanoidRootPart
+   local Closest, MinDist = nil, math.huge
+
+   for _, Obj in pairs(Workspace:GetDescendants()) do
+      if Obj:IsA("BasePart") and Obj.Transparency < 1 and (Obj.Name:find("Chest") or Obj.Name == "Chest1" or Obj.Name == "Chest2" or Obj.Name == "Chest3") then
+         if _G.DiamondOnly and Obj.Name ~= "Chest3" then continue end
+         local Dist = (Root.Position - Obj.Position).Magnitude
+         if Dist < MinDist then
+            MinDist = Dist
+            Closest = Obj
+         end
+      end
+   end
+   return Closest
+end
+
+-- Tween bay mượt
+local function TweenToChest(CFrameTarget)
+   local Character = Player.Character
+   if not Character then return end
+   local Root = Character.HumanoidRootPart
+   local Dist = (Root.Position - CFrameTarget.Position).Magnitude
+   local Time = Dist / 350 -- Speed 350
+   local Tween = TweenService:Create(Root, TweenInfo.new(Time, Enum.EasingStyle.Linear), {CFrame = CFrameTarget * CFrame.new(0, 5, 0)})
+   Tween:Play()
+   Tween.Completed:Wait()
+end
+
+-- Farm loop
+function FarmLoop()
+   local NoChestTime = 0
+   while _G.AutoFarmChest do
+      if HasSpecial() then
+         _G.AutoFarmChest = false
+         Toggle:Set(false)
+         StatusLabel:Set("Trạng thái: DỪNG - Có Fist of Darkness / God's Chalice! 🎉")
+         Rayfield:Notify({
+            Title = "🎁 Vật phẩm đặc biệt!",
+            Content = "Đã nhặt Fist of Darkness hoặc God's Chalice. Dừng farm!",
+            Duration = 10,
+            Image = 4483362458
+         })
+         break
+      end
+
+      local Chest = GetNearestChest()
+      if Chest then
+         NoChestTime = 0
+         StatusLabel:Set("Trạng thái: Bay đến rương...")
+         TweenToChest(CFrame.new(Chest.Position))
+         firetouchinterest(Root, Chest, 0)
+         task.wait(0.15)
+         firetouchinterest(Root, Chest, 1)
+         _G.CollectedChests += 1
+         ChestLabel:Set("Đã nhặt: " .. _G.CollectedChests .. " rương")
+         StatusLabel:Set("Trạng thái: Nhặt xong, tìm tiếp...")
+      else
+         NoChestTime += 1
+         StatusLabel:Set("Trạng thái: Không rương, chờ... (" .. NoChestTime .. "s)")
+         if NoChestTime > 30 then -- Hop sau 30s
+            HopButton:Press()
+         end
+      end
+      task.wait(0.5)
+   end
+end
+
+Rayfield:Notify({
+   Title = "Chi Tài Hub Loaded! 🔥",
+   Content = "Bật toggle để farm rương bay mượt. Dừng tự động khi có item hiếm! 😈",
+   Duration = 8,
+   Image = 4483362458
+})
+
+Rayfield:LoadConfiguration()
